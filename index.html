@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Step-to-Watt: 3D working model</title>
+<style>
+:root{--bg:#eef2ee;--card:#fff;--tx:#12201a;--mu:#56675d;--ac:#0e8f5a;--ln:#d3dcd5;--hi:#e3f4ea;--wr:#a35a00;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1511;--card:#16211b;--tx:#e6efe8;--mu:#93a69a;--ac:#3fd08a;--ln:#27382e;--hi:#1d3a2a;--wr:#f0b060;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d1511;--card:#16211b;--tx:#e6efe8;--mu:#93a69a;--ac:#3fd08a;--ln:#27382e;--hi:#1d3a2a;--wr:#f0b060;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.5 "Trebuchet MS","Segoe UI",system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{font:700 1.5rem/1.2 Georgia,"Times New Roman",serif;margin:0 0 4px}
+h2{font:700 1.05rem/1.3 Georgia,serif;margin:18px 0 6px}
+p.s{margin:0 0 12px;color:var(--mu)}
+#stage{position:relative;height:min(62vh,540px);min-height:340px;border:1px solid var(--ln);border-radius:10px;background:var(--card);overflow:hidden;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+.lb{position:absolute;transform:translate(-50%,-100%);font-size:.78rem;padding:2px 8px;border-radius:10px;background:var(--card);border:1px solid var(--ln);color:var(--tx);white-space:nowrap;pointer-events:none}
+#hint{position:absolute;left:10px;bottom:8px;font-size:.78rem;color:var(--mu);pointer-events:none}
+.chain{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.chain span{padding:5px 12px;border:1px solid var(--ln);border-radius:20px;background:var(--card);color:var(--mu);transition:background .15s,color .15s}
+.chain span.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.chain span.off{opacity:.45;text-decoration:line-through}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:10px}
+button{font:inherit;padding:9px 16px;border-radius:8px;border:1px solid var(--ac);background:var(--ac);color:#fff;cursor:pointer}
+button.o{background:transparent;color:var(--ac)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+label{display:flex;gap:8px;align-items:center;color:var(--mu)}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.k{background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:10px 12px}
+.k b{display:block;font-size:1.2rem}
+.k small{color:var(--mu)}
+.bar{height:8px;background:var(--ln);border-radius:4px;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ac)}
+.tw{overflow-x:auto;border:1px solid var(--ln);border-radius:8px;background:var(--card)}
+table{width:100%;border-collapse:collapse;font-size:.9rem;min-width:520px}
+th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--ln)}
+th:first-child,td:first-child{text-align:left;color:var(--mu)}
+.c1{background:var(--hi)}
+.note{margin-top:12px;padding:10px 12px;border-left:4px solid var(--ac);background:var(--card);color:var(--mu);font-size:.9rem}
+.note.w{border-color:var(--wr)}
+</style></head>
+<body><main>
+<h1>Step-to-Watt: working model with step-up transformer</h1>
+<p class="s">Step on the tile and follow the energy through the transformer and cable to the battery and lamp. Drag to rotate, scroll or pinch to zoom.</p>
+<div id="stage"><canvas id="c"></canvas>
+<div class="lb" id="l1">Transmitter: piezo tile</div><div class="lb" id="l2">Step-up transformer</div><div class="lb" id="l3">Receiver: battery and lamp</div>
+<div id="hint">Tile travel is exaggerated. The real limit is 3 to 5 mm.</div></div>
+<div class="chain" id="chain"><span>Step</span><span>Crystal</span><span>Step-up</span><span>Cable</span><span>Storage</span><span>Light</span></div>
+<div class="ctl">
+<button id="step">Step on tile</button>
+<button id="auto" class="o">Start auto-walk</button>
+<label><input type="checkbox" id="cut" checked> Cutaway top plate</label>
+<label><input type="checkbox" id="tx" checked> Step-up transformer</label>
+</div>
+<div class="ctl">
+<label>Piezo conversion <input type="range" id="eff" min="1" max="100" value="8"> <b id="effv"></b></label>
+<label>Turns ratio 1 : <input type="range" id="ratio" min="2" max="10" value="4"> <b id="rv"></b></label>
+<label>Cable length <input type="range" id="len" min="5" max="120" value="60"> <b id="lv"></b></label>
+</div>
+<div class="g">
+<div class="k"><small>Steps on this tile</small><b id="n">0</b></div>
+<div class="k"><small>Piezo output per step</small><b id="ej"></b></div>
+<div class="k"><small>Delivered to battery per step</small><b id="dj"></b></div>
+<div class="k"><small>Total delivered</small><b id="tot">0.00 J</b></div>
+<div class="k"><small>Battery (demo)</small><b id="bat">0%</b><div class="bar"><i id="bf"></i></div></div>
+</div>
+<h2>Where the energy goes</h2>
+<div class="tw"><table><thead><tr><th>Campus scale, 2,000,000 steps a day</th><th id="h0">No transformer</th><th id="h1">With step-up</th></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="note" id="verd"></div>
+<div class="note w" id="safe" hidden></div>
+<div class="note">Each step puts in 3 J. The piezo conversion slider sets how much becomes electricity. A transformer cannot add energy. It raises the voltage so the same power flows as less current, and cable heating falls with the square of that current (I&sup2;R). The model assumes a 12 V collection bus, 0.5 mm&sup2; copper cable, a 94% efficient transformer and a receiver rectifier and charge controller at 92% (88% when it also has to step the voltage down). Treat these as design assumptions and replace them with your measurements. The battery and lamp are a small demo load.</div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const cv=$('c'),st=$('stage');
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+const S=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,1,800);
+S.add(new THREE.AmbientLight(0xffffff,.65));
+const dl=new THREE.DirectionalLight(0xffffff,.8);dl.position.set(30,60,40);S.add(dl);
+const pl=new THREE.PointLight(0xfff0b8,0,170);pl.position.set(0,38,-64);S.add(pl);
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.6,metalness:.15},o));
+const add=(g,m,x,y,z,p)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);(p||S).add(o);return o};
+const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
+// floor and neighbour tiles
+add(new THREE.BoxGeometry(110,1,150),M(0x6b7a70),0,-.5,-35);
+[-31,31].forEach(x=>add(new THREE.BoxGeometry(29,1.4,29),M(0x8a9a8f),x,.2,0));
+// transmitter tile
+add(new THREE.BoxGeometry(30,1,30),M(0x3b4a42),0,.5,0);
+[[0,-14.5,30,1],[0,14.5,30,1],[-14.5,0,1,28],[14.5,0,1,28]].forEach(a=>add(new THREE.BoxGeometry(a[2],4.6,a[3]),M(0x4d5f55),a[0],3.3,a[1]));
+const P=[[-8,-8],[8,-8],[-8,8],[8,8],[0,0]],discs=[];
+P.forEach(p=>discs.push(add(new THREE.CylinderGeometry(2.6,2.6,.5,32),M(0xd6a52a,{emissive:0xffaa00,emissiveIntensity:0,metalness:.5}),p[0],2.3,p[1])));
+[[-12,-12],[12,-12],[-12,12],[12,12]].forEach(p=>add(new THREE.CylinderGeometry(.9,.9,2.2,16),M(0xc0392b),p[0],2.1,p[1]));
+const top=new THREE.Group();S.add(top);
+const plateM=M(0x2f8f6a,{transparent:true,opacity:.28,roughness:.4});
+add(new THREE.BoxGeometry(29,1.2,29),plateM,0,0,0,top);
+P.forEach(p=>add(new THREE.CylinderGeometry(.8,.8,3,16),M(0xb8c4bc),p[0],-2.1,p[1],top));
+class H extends THREE.Curve{getPoint(t,o=new THREE.Vector3()){const a=t*Math.PI*2*6;return o.set(Math.cos(a),t,Math.sin(a))}}
+const hg=new THREE.TubeGeometry(new H(),150,.09,6,false),sp=[];
+[[-12,-12],[12,-12],[-12,12],[12,12]].forEach(p=>{const m=new THREE.Mesh(hg,M(0xdadfe0,{metalness:.8}));m.position.set(p[0]*.82,3.2,p[1]*.82);m.scale.set(.9,1,.9);S.add(m);sp.push(m)});
+// coil helper
+const coil=(turns,r,h,tr)=>{const c=new THREE.Curve();c.getPoint=(t,o=new THREE.Vector3())=>{const a=t*Math.PI*2*turns;return o.set(r*Math.cos(a),t*h-h/2,r*Math.sin(a))};return new THREE.TubeGeometry(c,turns*24,tr,6,false)};
+// step-up transformer at the middle of the run
+const TZ=-32,tf=new THREE.Group();tf.position.set(0,10.5,TZ);S.add(tf);
+add(new THREE.BoxGeometry(24,1.5,12),M(0x3b4a42),0,-9.75,0,tf);
+const coreM=M(0x7d8a96,{metalness:.5});
+[-6,6].forEach(x=>add(new THREE.BoxGeometry(3,13,3),coreM,x,0,0,tf));
+[-7.5,7.5].forEach(y=>add(new THREE.BoxGeometry(15,3,3),coreM,0,y,0,tf));
+const cu=M(0xc8742a,{metalness:.6,roughness:.4});
+const prim=add(coil(4,3.5,9,.45),cu,-6,0,0,tf);
+const sec=add(coil(11,3.5,9,.17),M(0xe0a040,{metalness:.6,roughness:.4}),6,0,0,tf);
+let secN=0;
+function rebuildSec(N){if(secN===N)return;secN=N;sec.geometry.dispose();sec.geometry=coil(3+N*2,3.5,9,.17)}
+// receiver: battery and lamp
+const RZ=-64;
+add(new THREE.BoxGeometry(8,6,8),M(0x22303a),0,3,RZ);
+const fill=add(new THREE.BoxGeometry(6.4,4.8,6.4),M(0x3fd08a,{emissive:0x1d6b45}),0,.6,RZ);fill.scale.y=.01;
+const tube=add(new THREE.CylinderGeometry(1.3,1.3,70,24),M(0xfff4c9,{emissive:0xfff0a0,emissiveIntensity:0}),0,45,RZ);tube.rotation.z=Math.PI/2;
+// wiring (cable heats toward red as loss rises)
+const cableM=M(0xd08a2a,{metalness:.6,roughness:.4}),cool=new THREE.Color(0xd08a2a),hot=new THREE.Color(0xe02a1a);
+const wire=(pts,r)=>{const p=new THREE.CurvePath();for(let i=0;i<pts.length-1;i++)p.add(new THREE.LineCurve3(pts[i],pts[i+1]));const m=new THREE.Mesh(new THREE.TubeGeometry(p,pts.length*10,r,6,false),cableM);S.add(m);return m};
+const W=[V3(0,1.5,-14.5),V3(-6,1.5,TZ+5),V3(6,1.5,TZ-5),V3(0,1.5,RZ+6),V3(0,6,RZ),V3(0,44,RZ)];
+wire([W[0],W[1]],.45);const w2=wire([W[2],W[3],W[4],W[5]],.3),wb=wire([W[1],W[2]],.4);
+const dot=add(new THREE.SphereGeometry(.9,12,12),M(0xffd24a,{emissive:0xffc400,emissiveIntensity:1}),0,2,-14.5);dot.visible=false;
+// camera orbit
+let th=.75,ph=1.05,rad=165;const tgt=V3(0,16,-32);
+function place(){cam.position.set(tgt.x+rad*Math.sin(ph)*Math.sin(th),tgt.y+rad*Math.cos(ph),tgt.z+rad*Math.sin(ph)*Math.cos(th));cam.lookAt(tgt)}
+let drag=null,moved=0;
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};moved=0;cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;moved+=Math.abs(dx)+Math.abs(dy);th-=dx*.008;ph=Math.min(1.5,Math.max(.25,ph-dy*.008));drag={x:e.clientX,y:e.clientY}});
+cv.addEventListener('pointerup',()=>{if(drag&&moved<5)step();drag=null});
+cv.addEventListener('wheel',e=>{e.preventDefault();rad=Math.min(300,Math.max(70,rad+e.deltaY*.12))},{passive:false});
+function size(){const w=st.clientWidth,h=st.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+new ResizeObserver(size).observe(st);
+// labels follow 3D points
+const LB=[[$('l1'),V3(0,14,0)],[$('l2'),V3(0,28,TZ)],[$('l3'),V3(0,52,RZ)]],tv=V3(0,0,0);
+function labels3(){const w=st.clientWidth,h=st.clientHeight;LB.forEach(([el,p])=>{tv.copy(p).project(cam);el.style.left=(tv.x*.5+.5)*w+'px';el.style.top=(-tv.y*.5+.5)*h+'px'})}
+// physics: bus power, cable loss, stage efficiencies
+const MECH=3,CAP=5,V0=12,RM=.0672,ETX=.94,chips=[...$('chain').children];
+const f=(v,d)=>v.toFixed(d),$v=id=>+$(id).value;
+const eff=()=>$v('eff')/100;
+function calc(useT){const e=eff(),N=$v('ratio'),len=$v('len');
+ const P=2e6*MECH*e/21600,V=useT?V0*N:V0,Pl=useT?P*ETX:P,Rc=RM*len;
+ const L=Math.min(.95,Pl*Rc/(V*V)),I=Pl/V,rx=useT?.88:.92,chain=(useT?ETX:1)*(1-L)*rx;
+ return{P,V,I,L,rx,chain,perStep:MECH*e*chain,wh:2e6*MECH*e*chain/3600}}
+let n=0,tot=0,charge=0,stepT=1,fired=true,pulse=1,bright=0,auto=false,autoT=0;
+function refresh(){
+ const e=eff(),N=$v('ratio'),len=$v('len'),useT=$('tx').checked,a=calc(false),b=calc(true),c=useT?b:a;
+ $('effv').textContent=Math.round(e*100)+'%';$('rv').textContent=N;$('lv').textContent=len+' m';
+ $('ej').textContent=MECH*e>=1?f(MECH*e,2)+' J':f(MECH*e*1000,0)+' mJ';
+ $('dj').textContent=c.perStep>=1?f(c.perStep,2)+' J':f(c.perStep*1000,0)+' mJ';
+ const row=(k,x,y)=>`<tr><td>${k}</td><td class="${useT?'':'c1'}">${x}</td><td class="${useT?'c1':''}">${y}</td></tr>`;
+ $('tb').innerHTML=row('Average harvested power',f(a.P,1)+' W',f(a.P,1)+' W')+row('Cable voltage',f(a.V,0)+' V',f(b.V,0)+' V')+row('Cable current',f(a.I,2)+' A',f(b.I,2)+' A')+row('Transformer loss','none','6%')+row('Cable loss over '+len+' m',f(a.L*100,1)+'%'+(a.L>=.95?' (capped)':''),f(b.L*100,1)+'%'+(b.L>=.95?' (capped)':''))+row('Receiver electronics',Math.round(a.rx*100)+'%',Math.round(b.rx*100)+'%')+row('Share of harvest delivered',f(a.chain*100,1)+'%',f(b.chain*100,1)+'%')+row('Delivered per step',f(a.perStep*1000,0)+' mJ',f(b.perStep*1000,0)+' mJ')+row('Delivered per day',f(a.wh,1)+' Wh',f(b.wh,1)+' Wh')+row('7.5 W tube LEDs for 6 h',f(a.wh/45,1),f(b.wh/45,1));
+ const g=(b.chain/a.chain-1)*100;
+ $('verd').innerHTML=g>0?`At ${len} m the transformer raises delivered energy by <b>${f(g,0)}%</b>. Cable loss drops from ${f(a.L*100,1)}% to ${f(b.L*100,1)}% because the current falls from ${f(a.I,2)} A to ${f(b.I,2)} A. It saves energy that would have been lost as heat. It does not make more.`:`At ${len} m the cable loss is small, so the transformer's own 6% loss and the extra step-down at the receiver outweigh the saving (<b>${f(g,0)}%</b>). A step-up transformer only pays off on longer runs or heavier loads.`;
+ const sf=$('safe');sf.hidden=!(useT&&b.V>50);sf.textContent=sf.hidden?'':`The secondary side is ${b.V} V. Above 50 V, keep the cable insulated and enclosed and have a qualified electrician review it. A ratio of 1:4 keeps the cable at 48 V.`;
+ tf.visible=useT;wb.visible=!useT;rebuildSec(N);
+ cableM.color.copy(cool).lerp(hot,Math.min(1,c.L*1.4));
+ chips[2].classList.toggle('off',!useT);$('l2').textContent=useT?`Step-up transformer 1 : ${N}`:'Transformer bypassed';
+ $('h0').textContent='No transformer';$('h1').textContent='With step-up 1 : '+N;
+}
+['eff','ratio','len','tx'].forEach(i=>$(i).addEventListener('input',refresh));
+function step(){if(stepT<1)return;stepT=0;fired=false}
+$('step').onclick=step;
+$('cut').onchange=e=>{plateM.opacity=e.target.checked?.28:.92};
+$('auto').onclick=()=>{auto=!auto;$('auto').textContent=auto?'Stop auto-walk':'Start auto-walk'};
+addEventListener('keydown',e=>{if(e.code==='Space'&&document.activeElement===document.body){e.preventDefault();step()}});
+let last=performance.now();
+function loop(now){
+ const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(auto){autoT+=dt;if(autoT>.8){autoT=0;step()}}
+ let p=0;
+ if(stepT<1){stepT+=dt/.45;p=Math.sin(Math.PI*Math.min(stepT,1));
+  if(!fired&&stepT>=.5){fired=true;n++;const j=calc($('tx').checked).perStep;tot+=j;charge=Math.min(CAP,charge+j);pulse=0;dot.visible=true}
+  chips.forEach((c,i)=>c.classList.toggle('on',i===Math.min(4,Math.floor(stepT*5))))}
+ else if(bright<.05)chips.forEach(c=>c.classList.remove('on'));
+ top.position.y=7.7-p*1.5;
+ const bot=top.position.y-.6;sp.forEach(s=>s.scale.y=bot-3.2);
+ discs.forEach(d=>{d.material.emissiveIntensity=p*1.2;d.scale.y=1-p*.25});
+ if(pulse<1){pulse+=dt/1.6;const q=Math.min(1,pulse)*(W.length-1),i=Math.min(W.length-2,Math.floor(q));dot.position.lerpVectors(W[i],W[i+1],q-i);if(pulse>=1)dot.visible=false}
+ charge=Math.max(0,charge-.2*dt);
+ bright+=(Math.min(1,charge)-bright)*Math.min(1,dt*3);
+ if(stepT>=1&&bright>.05)chips[5].classList.add('on');else chips[5].classList.remove('on');
+ tube.material.emissiveIntensity=bright*1.4;pl.intensity=bright*1.3;
+ const fr=Math.max(.01,charge/CAP);fill.scale.y=fr;fill.position.y=.6+2.4*fr;
+ $('n').textContent=n;$('tot').textContent=f(tot,2)+' J';
+ const pc=Math.round(charge/CAP*100);$('bat').textContent=pc+'%';$('bf').style.width=pc+'%';
+ place();labels3();R.render(S,cam);requestAnimationFrame(loop)}
+size();refresh();place();requestAnimationFrame(loop);
+})();
+</script></body></html>
